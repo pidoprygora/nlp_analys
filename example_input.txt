@@ -1,0 +1,5 @@
+Natural language processing is a powerful field of artificial intelligence.
+It helps systems understand human language, extract meaning, and support better decisions.
+Modern NLP tools can parse grammar, identify sentiment, and summarize long documents.
+When models are trained well, the user experience becomes smoother and more helpful.
+However, poor data quality can produce confusing results and negative outcomes.

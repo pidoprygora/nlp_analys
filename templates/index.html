@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NLP Аналізатор</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0f1117;
+      --surface:   #1a1d27;
+      --card:      #21253a;
+      --border:    #2e3352;
+      --accent:    #6c63ff;
+      --accent2:   #00d4b8;
+      --text:      #e4e6f0;
+      --muted:     #7b82a6;
+      --danger:    #ff4f5e;
+      --radius:    12px;
+      --shadow:    0 4px 24px rgba(0,0,0,.45);
+
+      /* POS colours */
+      --pos-VERB:  #4ade80;
+      --pos-NOUN:  #60a5fa;
+      --pos-ADJ:   #f472b6;
+      --pos-ADV:   #facc15;
+      --pos-PRON:  #a78bfa;
+      --pos-ADP:   #fb923c;
+      --pos-CCONJ: #34d399;
+      --pos-SCONJ: #2dd4bf;
+      --pos-PART:  #e879f9;
+      --pos-INTJ:  #f87171;
+      --pos-DET:   #818cf8;
+      --pos-NUM:   #fbbf24;
+      --pos-PROPN: #38bdf8;
+      --pos-PUNCT: #6b7280;
+      --pos-AUX:   #86efac;
+      --pos-X:     #9ca3af;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    /* ── Header ── */
+    .site-header {
+      background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e3a5f 100%);
+      padding: 36px 24px 28px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+    .site-header::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse at 70% 50%, rgba(108,99,255,.18) 0%, transparent 65%),
+                  radial-gradient(ellipse at 20% 80%, rgba(0,212,184,.12) 0%, transparent 60%);
+      pointer-events: none;
+    }
+    .site-header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -.5px;
+      background: linear-gradient(90deg, #a5b4fc, #67e8f9);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .site-header p {
+      color: #94a3b8;
+      margin-top: 6px;
+      font-size: .95rem;
+    }
+
+    /* ── Layout ── */
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+
+    /* ── Form card ── */
+    .form-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    label {
+      display: block;
+      font-size: .85rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      margin-bottom: 6px;
+    }
+
+    textarea, input[type="number"] {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 10px 14px;
+      font-size: .95rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    textarea { min-height: 130px; resize: vertical; font-family: inherit; }
+    textarea:focus, input[type="number"]:focus { border-color: var(--accent); }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 16px;
+      margin-top: 16px;
+      align-items: end;
+    }
+
+    .checkbox-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 2px;
+    }
+    .checkbox-wrap input[type="checkbox"] {
+      width: 18px; height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .checkbox-wrap span { font-size: .9rem; color: var(--muted); }
+
+    .btn-row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 22px;
+      border: none;
+      border-radius: 8px;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      color: #fff;
+    }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn:hover { opacity: .88; }
+
+    /* ── Loading overlay ── */
+    #loading {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(15,17,23,.75);
+      backdrop-filter: blur(4px);
+      z-index: 999;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    #loading.active { display: flex; }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 4px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { color: var(--muted); font-size: .9rem; }
+
+    /* ── Error ── */
+    .alert-error {
+      margin-top: 20px;
+      background: rgba(255,79,94,.1);
+      border: 1px solid rgba(255,79,94,.35);
+      color: #fca5a5;
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      font-size: .9rem;
+    }
+
+    /* ── Stats bar ── */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .stat-card .num {
+      font-size: 1.8rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .stat-card .lbl {
+      font-size: .78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      margin-top: 2px;
+    }
+
+    /* ── Section nav ── */
+    .section-nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 28px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-btn {
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: .82rem;
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .nav-btn.active, .nav-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* ── Section panels ── */
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-top: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .card h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card h2 .icon { font-size: 1.1rem; }
+
+    /* ── Tables ── */
+    .tbl-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .85rem;
+      min-width: 520px;
+    }
+    thead th {
+      background: var(--card);
+      color: var(--muted);
+      font-size: .75rem;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    tbody tr { border-bottom: 1px solid rgba(46,51,82,.6); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: rgba(108,99,255,.06); }
+    tbody td {
+      padding: 8px 12px;
+      vertical-align: top;
+      color: var(--text);
+    }
+    .word-cell { font-weight: 600; }
+    .lemma-cell { color: var(--accent2); font-style: italic; }
+    .feats-cell { font-family: 'Consolas', monospace; font-size: .78rem; color: var(--muted); }
+
+    /* ── POS badges ── */
+    .pos-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .03em;
+      color: #0a0a0a;
+    }
+    {% for tag in ['VERB','NOUN','ADJ','ADV','PRON','ADP','CCONJ','SCONJ','PART','INTJ','DET','NUM','PROPN','PUNCT','AUX','X'] %}
+    .pos-{{ tag }} { background: var(--pos-{{ tag }}); }
+    {% endfor %}
+
+    /* ── Preprocessing chips ── */
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: .82rem;
+      color: var(--text);
+    }
+    .chip.filtered { border-color: var(--accent); color: var(--accent); }
+
+    /* ── Sentiment ── */
+    .sentiment-wrap {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+    .sentiment-circle {
+      width: 100px; height: 100px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: .85rem;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      flex-shrink: 0;
+    }
+    .sentiment-pos    { background: radial-gradient(circle, rgba(74,222,128,.2),  rgba(74,222,128,.05));  border: 2px solid #4ade80; color: #4ade80; }
+    .sentiment-neg    { background: radial-gradient(circle, rgba(248,113,113,.2), rgba(248,113,113,.05)); border: 2px solid #f87171; color: #f87171; }
+    .sentiment-neu    { background: radial-gradient(circle, rgba(148,163,184,.2), rgba(148,163,184,.05)); border: 2px solid #94a3b8; color: #94a3b8; }
+    .sentiment-ironic { background: radial-gradient(circle, rgba(251,191,36,.2),  rgba(251,191,36,.05));  border: 2px solid #fbbf24; color: #fbbf24; }
+    .sentiment-mixed  { background: radial-gradient(circle, rgba(167,139,250,.2), rgba(167,139,250,.05)); border: 2px solid #a78bfa; color: #a78bfa; }
+    .sentiment-score { font-size: 1.5rem; font-weight: 700; margin-top: 2px; }
+    .sentiment-details p { margin-bottom: 6px; font-size: .9rem; color: var(--muted); }
+    .sentiment-details strong { color: var(--text); }
+
+    /* ── Score bar ── */
+    .score-bar-wrap { margin-top: 10px; }
+    .score-bar {
+      height: 8px; width: 100%;
+      background: var(--card);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .score-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width .6s ease;
+    }
+    .score-pos { background: linear-gradient(90deg,#4ade80,#22d3ee); }
+    .score-neg { background: linear-gradient(90deg,#f87171,#fb923c); }
+    .score-neu { background: linear-gradient(90deg,#94a3b8,#64748b); }
+
+    /* ── Dependency tree ── */
+    .dep-tree {
+      background: var(--card);
+      border-radius: 8px;
+      padding: 14px 18px;
+      font-family: 'Consolas', monospace;
+      font-size: .83rem;
+      color: #a5b4fc;
+      white-space: pre-wrap;
+      line-height: 1.8;
+      margin-top: 14px;
+    }
+
+    /* ── Summary ── */
+    .summary-list { list-style: none; counter-reset: s; }
+    .summary-list li {
+      counter-increment: s;
+      display: flex;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .summary-list li:last-child { border-bottom: none; }
+    .summary-list li::before {
+      content: counter(s);
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      font-size: .72rem;
+      font-weight: 700;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* ── Conclusion ── */
+    .conclusion {
+      background: linear-gradient(135deg, rgba(108,99,255,.12), rgba(0,212,184,.08));
+      border: 1px solid rgba(108,99,255,.3);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-top: 16px;
+      font-size: .95rem;
+      line-height: 1.7;
+    }
+
+    /* ── Language badge ── */
+    .lang-badge {
+      display: inline-block;
+      background: rgba(0,212,184,.15);
+      border: 1px solid rgba(0,212,184,.35);
+      color: var(--accent2);
+      border-radius: 20px;
+      padding: 3px 12px;
+      font-size: .8rem;
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 700px) {
+      .form-row { grid-template-columns: 1fr; }
+      .sentiment-wrap { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Аналіз тексту… це може зайняти кілька секунд</p>
+</div>
+
+<header class="site-header">
+  <h1>NLP Аналізатор</h1>
+  <p>Морфологія · Синтаксис · Тональність · Підсумок — для українського тексту</p>
+</header>
+
+<div class="wrap">
+
+  <!-- ── INPUT FORM ── -->
+  <div class="form-card">
+    <form method="post" id="nlp-form">
+      <label for="text">Вхідний текст</label>
+      <textarea id="text" name="text"
+        placeholder="Введіть будь-який текст для аналізу…">{{ text_value }}</textarea>
+
+      <div class="form-row">
+        <div>
+          <label for="summary_sentences">Речень у підсумку</label>
+          <input id="summary_sentences" name="summary_sentences"
+                 type="number" min="1" value="{{ summary_sentences }}">
+        </div>
+        <div class="checkbox-wrap" style="padding-bottom:10px">
+          <input id="use_example" name="use_example" type="checkbox"
+                 {% if use_example %}checked{% endif %}>
+          <span>Використати приклад, якщо поле порожнє</span>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Запустити аналіз
+        </button>
+        <button class="btn btn-ghost" type="button" onclick="document.getElementById('text').value='';document.getElementById('text').focus()">
+          Очистити
+        </button>
+      </div>
+    </form>
+  </div>
+
+  {% if error %}
+  <div class="alert-error">
+    <strong>Помилка:</strong> {{ error }}
+  </div>
+  {% endif %}
+
+  {% if result %}
+
+  <!-- ── STATS BAR ── -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="num">{{ result.tokens|length }}</div>
+      <div class="lbl">Токенів</div>
+    </div>
+    <div class="stat-card">
+      <div class="num">{{ result.filtered_tokens|length }}</div>
+      <div class="lbl">Без стоп-слів</div>
+    </div>
+    <div class="stat-card">
+      <div class="num">{{ result.morphology|length }}</div>
+      <div class="lbl">Слів (морф.)</div>
+    </div>
+    <div class="stat-card">
+      <div class="num">{{ result.dependencies|length }}</div>
+      <div class="lbl">Залежностей</div>
+    </div>
+    <div class="stat-card">
+      <div class="num">{{ result.summary|length }}</div>
+      <div class="lbl">Речень підсумку</div>
+    </div>
+    <div class="stat-card">
+      <div class="num">{{ "%.2f"|format(result.sentiment.score) }}</div>
+      <div class="lbl">{{ result.sentiment_label_uk }}</div>
+    </div>
+  </div>
+
+  <!-- ── SECTION NAV ── -->
+  <nav class="section-nav" id="section-nav">
+    <button class="nav-btn active" data-target="panel-pre">Препроцесинг</button>
+    <button class="nav-btn" data-target="panel-morph">Морфологія</button>
+    <button class="nav-btn" data-target="panel-syntax">Синтаксис</button>
+    <button class="nav-btn" data-target="panel-sentiment">Тональність</button>
+    <button class="nav-btn" data-target="panel-summary">Підсумок</button>
+    <button class="nav-btn" data-target="panel-conclusion">Висновок</button>
+  </nav>
+
+  <!-- ── PANEL: ПРЕПРОЦЕСИНГ ── -->
+  <div class="panel active" id="panel-pre">
+    <div class="card">
+      <h2><span class="icon">🔤</span> Препроцесинг
+        <span class="lang-badge" style="margin-left:auto">{{ result.language }}</span>
+      </h2>
+      <p style="color:var(--muted);font-size:.85rem;margin-bottom:8px">Усі токени</p>
+      <div class="chips">
+        {% for t in result.tokens %}
+        <span class="chip">{{ t }}</span>
+        {% endfor %}
+      </div>
+      <p style="color:var(--muted);font-size:.85rem;margin-top:16px;margin-bottom:8px">Після видалення стоп-слів</p>
+      <div class="chips">
+        {% for t in result.filtered_tokens %}
+        <span class="chip filtered">{{ t }}</span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: МОРФОЛОГІЯ ── -->
+  <div class="panel" id="panel-morph">
+    <div class="card">
+      <h2><span class="icon">📐</span> Морфологічний аналіз</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Токен</th>
+              <th>Лема</th>
+              <th>POS</th>
+              <th>Частина мови</th>
+              <th>Ознаки</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in result.morphology %}
+            <tr>
+              <td style="color:var(--muted);font-size:.78rem">{{ loop.index }}</td>
+              <td class="word-cell">{{ item.token }}</td>
+              <td class="lemma-cell">{{ item.lemma }}</td>
+              <td><span class="pos-badge pos-{{ item.upos }}">{{ item.upos }}</span></td>
+              <td>{{ item.pos_ua }}</td>
+              <td class="feats-cell">{{ item.feats }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: СИНТАКСИС ── -->
+  <div class="panel" id="panel-syntax">
+    <div class="card">
+      <h2><span class="icon">🌳</span> Синтаксичні залежності</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Токен</th>
+              <th>Роль</th>
+              <th>Голова</th>
+              <th>POS голови</th>
+              <th>Нащадки</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dep in result.dependencies %}
+            <tr>
+              <td class="word-cell">{{ dep.token }}</td>
+              <td>{{ dep.dep_uk }}</td>
+              <td class="lemma-cell">{{ dep.head }}</td>
+              <td>{{ dep.head_pos_uk }}</td>
+              <td class="feats-cell">{{ dep.children }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <h2><span class="icon">🔀</span> Дерево залежностей</h2>
+      <div class="dep-tree">{{ result.tree_lines|join("\n") }}</div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: ТОНАЛЬНІСТЬ ── -->
+  <div class="panel" id="panel-sentiment">
+    <div class="card">
+      <h2><span class="icon">💬</span> Тональність тексту</h2>
+      {% set lbl = result.sentiment.label|lower %}
+      {% if lbl in ('positive', 'strong_positive') %}
+        {% set circle_cls = 'sentiment-pos' %}
+        {% set bar_cls = 'score-pos' %}
+      {% elif lbl in ('negative', 'strong_negative') %}
+        {% set circle_cls = 'sentiment-neg' %}
+        {% set bar_cls = 'score-neg' %}
+      {% elif lbl == 'ironic' %}
+        {% set circle_cls = 'sentiment-ironic' %}
+        {% set bar_cls = 'score-neu' %}
+      {% elif lbl == 'mixed' %}
+        {% set circle_cls = 'sentiment-mixed' %}
+        {% set bar_cls = 'score-neu' %}
+      {% else %}
+        {% set circle_cls = 'sentiment-neu' %}
+        {% set bar_cls = 'score-neu' %}
+      {% endif %}
+      {% set score_abs = result.sentiment.score | abs %}
+      {% set score_pct = (score_abs * 100) | int %}
+      {% set intensity_map = {'low': 'низька', 'medium': 'середня', 'high': 'висока'} %}
+      <div class="sentiment-wrap">
+        <div class="sentiment-circle {{ circle_cls }}">
+          <div>{{ result.sentiment_label_uk }}</div>
+          <div class="sentiment-score">{{ "%.2f"|format(result.sentiment.score) }}</div>
+        </div>
+        <div class="sentiment-details">
+          <p><strong>Метод:</strong> {{ result.sentiment.method }}</p>
+          <p><strong>Оцінка:</strong> {{ result.sentiment.score }}</p>
+          <p>
+            <strong>Позитивних слів:</strong> {{ result.sentiment.positive_count }}
+            &nbsp;&nbsp;
+            <strong>Негативних слів:</strong> {{ result.sentiment.negative_count }}
+          </p>
+          <p><strong>Інтенсивність:</strong>
+            {{ intensity_map.get(result.sentiment.intensity, result.sentiment.intensity) }}
+          </p>
+          <div class="score-bar-wrap" style="margin-top:10px">
+            <div style="display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);margin-bottom:4px">
+              <span>0</span><span>1</span>
+            </div>
+            <div class="score-bar">
+              <div class="score-fill {{ bar_cls }}" style="width:{{ score_pct }}%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: ПІДСУМОК ── -->
+  <div class="panel" id="panel-summary">
+    <div class="card">
+      <h2><span class="icon">📋</span> Підсумок тексту</h2>
+      {% if result.summary %}
+      <ol class="summary-list">
+        {% for s in result.summary %}
+        <li>{{ s }}</li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p style="color:var(--muted)">Не вдалося сформувати підсумок.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ── PANEL: ВИСНОВОК ── -->
+  <div class="panel" id="panel-conclusion">
+    <div class="card">
+      <h2><span class="icon">✅</span> Загальний висновок</h2>
+      <div class="conclusion">{{ result.conclusion_uk }}</div>
+    </div>
+  </div>
+
+  {% endif %}
+</div>
+
+<script>
+  /* Loading spinner */
+  document.getElementById('nlp-form').addEventListener('submit', function () {
+    document.getElementById('loading').classList.add('active');
+  });
+
+  /* Tab navigation */
+  const navBtns = document.querySelectorAll('.nav-btn');
+  const panels  = document.querySelectorAll('.panel');
+
+  navBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.target;
+      navBtns.forEach(b => b.classList.remove('active'));
+      panels.forEach(p  => p.classList.remove('active'));
+      btn.classList.add('active');
+      const el = document.getElementById(target);
+      if (el) el.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>
